@@ -24,3 +24,9 @@ A first start imports game files without overwriting an installed game. Subseque
 ### Optional LAN binding
 
 By default the launcher publishes the three ports on loopback only. To opt in, place a regular ASCII file named `lan-ip` in the private staging directory next to `READY`. Its only content must be one RFC 1918 IPv4 address assigned to the host. Restart the application for changes to take effect. Remove the file and restart to return to loopback only. Do not use a public-facing interface or forward these ports. The launcher does not restrict source addresses or add a password. Anyone able to reach the ports can attempt a Steam-authenticated connection. The instance dashboard may continue to show the loopback address.
+
+### Managed multiplayer add-ons
+
+To synchronize additional DLLs, put an optional `addons.json` alongside `READY`. Its `files` object maps paths such as `Mods/Example.dll`, `Plugins/Example.dll` and `UserLibs/Library.dll` to lowercase SHA-256 digests. Store the corresponding files under `objects/<digest>` and replace the JSON last. The optional `loader` field selects the pinned MelonLoader 0.7.3 x64 ZIP by SHA-256 in the same store. Keep the import ID active while using it. Only a trusted administrator should write to this store.
+
+The launcher saves UserData and affected add-ons in a private before-addons folder before each pack change. It refuses to replace unrelated files and local changes. To retire an add-on, remove its entry and restart. Use an empty files object to retire all managed add-ons. Backups are retained until manually archived or removed by the administrator. Test with a copy of the save before removing mods that introduce persistent world objects.

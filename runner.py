@@ -1,5 +1,7 @@
 """Private LAN lab runner. Only the S1DS game directory is mounted into Docker."""
 import hashlib
+import json
+import zipfile
 import ipaddress
 import os
 from pathlib import Path
@@ -74,6 +76,102 @@ def copy_files(folder, dest, mods=False):
             print("Installed", rel, digest(target))
 
 
+LOADER_SHA = "5b2b2f3d1cd42b59ec886c5bdc2663edae87a0097a4f4a8f58c0965a99dda416"
+
+
+def managed_addons(stage):
+    """Refresh only the optional pack. Preserve saves and unrelated mods."""
+    manifest = stage / "addons.json"
+    ledger = ROOT / "installed-addons.json"
+    safe_path(manifest)
+    safe_path(ledger)
+    if not manifest.is_file():
+        if ledger.is_file():
+            raise ValueError("Missing addon list. Use an empty list to uninstall.")
+        return []
+    raw = manifest.read_bytes()
+    spec = json.loads(raw)
+    files = spec["files"]
+    old = json.loads(ledger.read_bytes())["files"] if ledger.exists() else {}
+    if not isinstance(files, dict) or len(files) > 128:
+        raise ValueError("Invalid addon list")
+    changes = []
+    for name in sorted(set(files) | set(old)):
+        if not re.fullmatch(r"(Mods|UserLibs|Plugins)/[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.dll", name):
+            raise ValueError("Invalid addon path")
+        if name.lower().startswith("mods/dedicatedservermod"):
+            raise ValueError("Reserved mod name")
+        target = GAME / name
+        safe_path(target)
+        src = None
+        if name in files:
+            sha = files[name]
+            if not re.fullmatch("[a-f0-9]{64}", sha):
+                raise ValueError("Invalid digest")
+            src = stage / "objects" / sha
+            safe_path(src)
+            if not src.is_file() or digest(src) != sha:
+                raise ValueError("Bad object for " + name)
+        if target.exists():
+            if not target.is_file() or digest(target) != old.get(name):
+                raise ValueError("Unmanaged or locally edited file " + name)
+            if old[name] == files.get(name):
+                continue
+        elif src is None:
+            continue
+        changes.append((target, src))
+    mount = []
+    if spec.get("loader"):
+        archive = stage / "objects" / LOADER_SHA
+        safe_path(archive)
+        if spec["loader"] != LOADER_SHA or not archive.is_file() or digest(archive) != LOADER_SHA:
+            raise ValueError("Unsupported loader build")
+        directory = ROOT / ("loader-" + LOADER_SHA)
+        safe_path(directory)
+        if not directory.exists():
+            with tempfile.TemporaryDirectory(dir=ROOT) as td:
+                folder = Path(td) / "ml"
+                with zipfile.ZipFile(archive) as z:
+                    z.extractall(folder)
+                os.replace(folder, directory)
+        mount = ["--mount", f"type=bind,src={directory},dst=/home/steam/bootstrap/ml,readonly"]
+    if ledger.exists() and ledger.read_bytes() == raw and not changes:
+        return mount
+    backup = Path(tempfile.mkdtemp(dir=ROOT, prefix="before-addons-"))
+    user = GAME / "UserData"
+    safe_path(user)
+    if user.is_dir():
+        shutil.copytree(user, backup / "UserData", symlinks=True)
+    if ledger.exists():
+        shutil.copyfile(ledger, backup / ledger.name)
+    print("Save backup:", backup.name, flush=True)
+    done = []
+    try:
+        for dest, src in changes:
+            dest.parent.mkdir(exist_ok=True, mode=0o770)
+            copy = backup / dest.relative_to(GAME)
+            if dest.exists():
+                copy.parent.mkdir(exist_ok=True)
+                os.replace(dest, copy)
+            done.append((dest, copy))
+            if src:
+                shutil.copyfile(src, dest)
+                os.chmod(dest, 0o660)
+                if digest(dest) != src.name:
+                    raise ValueError("Addon changed during copy")
+            print("Added" if src else "Retired", dest.name, flush=True)
+        temp = backup / "incoming.json"
+        temp.write_bytes(raw)
+        os.replace(temp, ledger)
+    except BaseException:
+        for dest, copy in reversed(done):
+            dest.unlink(missing_ok=True)
+            if copy.exists():
+                os.replace(copy, dest)
+        raise
+    return mount
+
+
 def import_stage(key):
     if not re.fullmatch("[a-zA-Z0-9]{8,32}", key):
         raise ValueError("Invalid import ID")
@@ -93,6 +191,7 @@ def import_stage(key):
             os.replace(temp, GAME)
     if (stage / "mods").is_dir():
         copy_files(stage / "mods", GAME / "Mods", mods=True)
+    return managed_addons(stage)
 
 
 def verify_game(folder):
@@ -193,8 +292,7 @@ def run(port, status, query):
     os.umask(0o007)
     safe_path(GAME)
     key = os.environ.get("S1_IMPORT", "").strip()
-    if key:
-        import_stage(key)
+    mounts = import_stage(key) if key else []
     verify_game(GAME)
     for folder in (GAME, GAME / "Mods", GAME / "UserData"):
         safe_path(folder)
@@ -209,7 +307,7 @@ def run(port, status, query):
             "--stop-timeout=60", "-e", "S1DS_RUNTIME=il2cpp",
             "-e", "WINEDEBUG=-fixme", *bindings(key, port, status, query),
             "--mount", f"type=bind,src={GAME},dst=/home/steam/game",
-            "--entrypoint", "/bin/bash", IMAGE, "-c", BOOT]
+            *mounts, "--entrypoint", "/bin/bash", IMAGE, "-c", BOOT]
     supervise(args)
 
 

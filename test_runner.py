@@ -40,6 +40,38 @@ class TestTemplate(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.verify_game(self.game)
 
+    def test_managed_files(self):
+        import json
+        app.copy_files(self.root/"in",self.game)
+        addon = self.root/"objects"
+        addon.mkdir()
+        name = "Plugins/Optional.dll"
+        target = self.game/name
+        data = self.root/"in"/app.REQUIRED[0]
+        sha = app.digest(data)
+        (addon/sha).write_bytes(data.read_bytes())
+        spec = self.root/"addons.json"
+        for bad in ("../bad.dll", "Plugins/../bad.dll", "Mods/DedicatedServerMod_x.dll"):
+            spec.write_text(json.dumps({"files":{bad:sha}}))
+            with self.assertRaises(ValueError):
+                app.managed_addons(self.root)
+        spec.write_text(json.dumps({"files":{name:sha}}))
+        user = self.game/"UserData"
+        user.mkdir()
+        (user/"save").write_bytes(b"saved")
+        app.managed_addons(self.root)
+        app.managed_addons(self.root)
+        self.assertEqual(app.digest(target), sha)
+        self.assertEqual(len(list(self.root.glob("before-addons-*/UserData/save"))), 1)
+        target.write_bytes(b"my change")
+        spec.write_text('{"files":{}}')
+        with self.assertRaises(ValueError):
+            app.managed_addons(self.root)
+        self.assertEqual(target.read_bytes(), b"my change")
+        target.write_bytes(data.read_bytes())
+        app.managed_addons(self.root)
+        self.assertFalse(target.exists())
+
     def test_import_fences(self):
         with self.assertRaises(ValueError):
             app.import_stage("../anything")
