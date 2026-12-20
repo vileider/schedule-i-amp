@@ -25,6 +25,10 @@ A first start imports game files without overwriting an installed game. Subseque
 
 By default the launcher publishes the three ports on loopback only. To opt in, place a regular ASCII file named `lan-ip` in the private staging directory next to `READY`. Its only content must be one RFC 1918 IPv4 address assigned to the host. Restart the application for changes to take effect. Remove the file and restart to return to loopback only. Do not use a public-facing interface or forward these ports. The launcher does not restrict source addresses or add a password. Anyone able to reach the ports can attempt a Steam-authenticated connection. The instance dashboard may continue to show the loopback address.
 
+### Optional memory limit
+
+The default container limit is 9 GiB. To change one instance, place the desired whole number of GiB (4 through 12) in an ASCII file called `memory-gib` beside its `READY` file. Restart the game and verify the cgroup v2 memory limit in the console. The limit does not reserve memory on the host.
+
 ### Managed multiplayer add-ons
 
 To synchronize additional DLLs, put an optional `addons.json` alongside `READY`. Its `files` object maps paths such as `Mods/Example.dll`, `Plugins/Example.dll` and `UserLibs/Library.dll` to lowercase SHA-256 digests. Store the corresponding files under `objects/<digest>` and replace the JSON last. The optional `loader` field selects the pinned MelonLoader 0.7.3 x64 ZIP by SHA-256 in the same store. Keep the import ID active while using it. Only a trusted administrator should write to this store.

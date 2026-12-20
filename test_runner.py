@@ -62,6 +62,19 @@ class TestTemplate(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.verify_game(self.game)
 
+    def test_per_instance_memory(self):
+        cfg = self.root / "hyland-test.Example1" / "memory-gib"
+        cfg.parent.mkdir()
+        self.assertEqual(app.memory_gib("", self.root), 9)
+        self.assertEqual(app.memory_gib("Example1", self.root), 9)
+        cfg.write_text("12\n")
+        self.assertEqual(app.memory_gib("Example1", self.root), 12)
+        self.assertEqual(app.memory_gib("Example2", self.root), 9)
+        for val in ("0", "13", "-1", "12g", "8 -v", "unlimited"):
+            cfg.write_text(val)
+            with self.assertRaises(ValueError):
+                app.memory_gib("Example1", self.root)
+
     def test_managed_files(self):
         import json
         app.copy_files(self.root/"in",self.game)

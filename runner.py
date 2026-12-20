@@ -27,6 +27,9 @@ BOOT = r"""
 set -eu
 umask 002
 export STEAMWORKS_REDIST_DIR=/home/steam/game/.steamworks
+if test -r /sys/fs/cgroup/memory.max; then
+    echo "Container memory limit in bytes: $(cat /sys/fs/cgroup/memory.max)"
+fi
 exec 3<&0
 sed -e '/^    --steam-gs-anonymous$/a\    --stdio-console' \
     -e 's/^    --messaging-backend steam_networking_sockets$/    --messaging-backend fishnet_rpc/' \
@@ -282,7 +285,8 @@ def supervise(args):
     signal.signal(signal.SIGINT, shutdown)
     threading.Thread(target=forward, daemon=True).start()
     code = child.wait()
-    stop.unlink(missing_ok=True)
+    if code == 0:
+        stop.unlink(missing_ok=True)
     raise SystemExit(code)
 
 
@@ -312,6 +316,23 @@ def recover_shutdown():
     subprocess.run([DOCKER, "stop", "--time", "15", ident], check=True, timeout=45)
 
 
+def memory_gib(key, staging=Path("/var/tmp")):
+    if not key:
+        return 9
+    if not re.fullmatch("[a-zA-Z0-9]{8,32}", key):
+        raise ValueError("Invalid import ID")
+    cfg = staging / ("hyland-test." + key) / "memory-gib"
+    safe_path(cfg)
+    if not cfg.exists():
+        return 9
+    if not cfg.is_file() or cfg.stat().st_size > 8:
+        raise ValueError("Invalid memory setting")
+    value = cfg.read_text(encoding="ascii").strip()
+    if not re.fullmatch("[4-9]|1[0-2]", value):
+        raise ValueError("Expected memory limit in GiB (4 through 12)")
+    return int(value)
+
+
 def run(port, status, query):
     if not all(1024 <= n <= 65535 for n in (port, status, query)) or port == query:
         raise ValueError("Invalid game, status or query ports")
@@ -330,7 +351,7 @@ def run(port, status, query):
     args = [DOCKER, "run", "--rm", "--init", "-i", "--pull=missing",
             "--name", container_name(),
             "--security-opt=no-new-privileges", "--cap-drop=ALL",
-            "--memory=9g", "--cpus=4", "--group-add", str(GAME.stat().st_gid),
+            f"--memory={memory_gib(key)}g", "--cpus=4", "--group-add", str(GAME.stat().st_gid),
             "--stop-timeout=60", "-e", "S1DS_RUNTIME=il2cpp",
             "-e", "WINEDEBUG=-fixme", *bindings(key, port, status, query),
             "--mount", f"type=bind,src={GAME},dst=/home/steam/game",
