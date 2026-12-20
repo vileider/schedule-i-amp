@@ -59,3 +59,12 @@ class TestTemplate(unittest.TestCase):
         (mods / "bad.sh").touch()
         with self.assertRaises(ValueError):
             app.copy_files(mods, self.game/"Mods", True)
+
+    def test_entrypoint_does_not_trigger_upstream_process_guard(self):
+        import json, re, subprocess
+        self.assertNotIn("Schedule I.exe", app.BOOT)
+        subprocess.run(["bash", "-n"], input=app.BOOT, text=True, check=True)
+        manifest = json.loads((app.ROOT / "manifest.json").read_bytes())
+        self.assertEqual(manifest["repotype"], "AppTemplates")
+        for name in re.findall(r"hyland[a-z]+\.json", (app.ROOT / "hyland.kvp").read_text()):
+            self.assertTrue(json.loads((app.ROOT / name).read_bytes()))

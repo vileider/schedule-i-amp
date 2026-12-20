@@ -21,11 +21,11 @@ REQUIRED = ("Schedule I.exe", "UnityPlayer.dll", "GameAssembly.dll",
 BOOT = r"""
 set -eu
 umask 002
-test -f '/home/steam/game/Schedule I.exe'
+export STEAMWORKS_REDIST_DIR=/home/steam/game/.steamworks
 exec 3<&0
 sed -e '/^    --steam-gs-anonymous$/a\    --stdio-console' \
     -e 's/^    --messaging-backend steam_networking_sockets$/    --messaging-backend fishnet_rpc/' \
-    -e '/^wine "Schedule I.exe"/s/ \&$/ <\&3 \&/' /home/steam/run.sh >/tmp/amp-s1ds.sh
+    -e '/^wine /s/ \&$/ <\&3 \&/' /home/steam/run.sh >/tmp/amp-s1ds.sh
 tail -n0 -F /home/steam/game/MelonLoader/Latest.log 2>/dev/null &
 exec /bin/bash /tmp/amp-s1ds.sh
 """
