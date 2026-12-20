@@ -1,0 +1,23 @@
+[
+  {
+    "Protocol": "UDP",
+    "Port": 38465,
+    "Ref": "GamePort",
+    "Name": "Game UDP",
+    "Description": "Private gameplay port"
+  },
+  {
+    "Protocol": "TCP",
+    "Port": 38465,
+    "Ref": "StatusPort",
+    "Name": "Status TCP",
+    "Description": "Use the same port number as Game UDP"
+  },
+  {
+    "Protocol": "UDP",
+    "Port": 27026,
+    "Ref": "QueryPort",
+    "Name": "Steam Query",
+    "Description": "Private Steam query port"
+  }
+]
