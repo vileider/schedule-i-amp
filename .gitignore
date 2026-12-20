@@ -1,0 +1,7 @@
+__pycache__/
+game/
+*.dll
+*.exe
+*.toml
+*.zip
+.env
