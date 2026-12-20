@@ -1,0 +1,61 @@
+import os, unittest, tempfile, tomllib
+from pathlib import Path
+from unittest.mock import patch
+import runner as app
+
+class TestTemplate(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+        self.root = root
+        self.game = root / "game"
+        p = patch.multiple(app, ROOT=root, GAME=self.game)
+        p.start()
+        self.addCleanup(p.stop)
+        for file in app.REQUIRED:
+            src = root / "in" / file
+            src.parent.mkdir(exist_ok=True, parents=True)
+            src.write_bytes(b"test")
+
+    def test_bootstrap(self):
+        app.copy_files(self.root/"in",self.game)
+        with patch.dict(os.environ, S1_IMPORT=""), patch("os.execv") as launch:
+            old = os.umask(0o007)
+            try:
+                app.run(38465,38465,27026)
+            finally:
+                os.umask(old)
+        args = launch.call_args.args[1]
+        self.assertIn("127.0.0.1:38465:38465/udp",args)
+        self.assertIn("127.0.0.1:38465:38465/tcp",args)
+        cfg = self.game / "UserData/server_config.toml"
+        old = cfg.read_text()
+        self.assertFalse(tomllib.loads(old)["publicListing"]["publicListingEnabled"])
+        with self.assertRaises(ValueError):
+            app.configure(38466,27026)
+        self.assertEqual(old, cfg.read_text())
+
+    def test_missing_install(self):
+        with self.assertRaises(ValueError):
+            app.verify_game(self.game)
+
+    def test_import_fences(self):
+        with self.assertRaises(ValueError):
+            app.import_stage("../anything")
+        (self.root/"in"/"Mods").symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            app.copy_files(self.root/"in",self.game)
+
+    def test_mod_upload(self):
+        mods = self.root / "mods"
+        mods.mkdir()
+        f = mods / "MyMod.dll"
+        f.write_bytes(b"one")
+        app.copy_files(mods, self.game/"Mods", True)
+        f.write_bytes(b"two")
+        app.copy_files(mods, self.game/"Mods", True)
+        self.assertEqual((self.game/"Mods"/f.name).read_bytes(),b"two")
+        (mods / "bad.sh").touch()
+        with self.assertRaises(ValueError):
+            app.copy_files(mods, self.game/"Mods", True)
