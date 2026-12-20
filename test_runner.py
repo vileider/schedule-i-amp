@@ -64,7 +64,7 @@ class TestTemplate(unittest.TestCase):
         import json, re, subprocess
         self.assertNotIn("Schedule I.exe", app.BOOT)
         subprocess.run(["bash", "-n"], input=app.BOOT, text=True, check=True)
-        manifest = json.loads((app.ROOT / "manifest.json").read_bytes())
+        manifest = json.loads((Path(__file__).resolve().parent / "manifest.json").read_bytes())
         self.assertEqual(manifest["repotype"], "AppTemplates")
-        for name in re.findall(r"hyland[a-z]+\.json", (app.ROOT / "hyland.kvp").read_text()):
-            self.assertTrue(json.loads((app.ROOT / name).read_bytes()))
+        for name in re.findall(r"hyland[a-z]+\.json", (Path(__file__).resolve().parent / "hyland.kvp").read_text()):
+            self.assertTrue(json.loads((Path(__file__).resolve().parent / name).read_bytes()))
