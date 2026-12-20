@@ -1,5 +1,6 @@
 """Private LAN lab runner. Only the S1DS game directory is mounted into Docker."""
 import hashlib
+import ipaddress
 import os
 from pathlib import Path
 import re
@@ -130,6 +131,24 @@ messagingBackend = 'FishNetRpc'
         raise ValueError("This template is for private tests only")
 
 
+def bindings(key, port, status, query, staging=Path("/var/tmp")):
+    hosts = ["127.0.0.1"]
+    if key:
+        if not re.fullmatch("[a-zA-Z0-9]{8,32}", key):
+            raise ValueError("Invalid import ID")
+        path = staging / ("hyland-test." + key) / "lan-ip"
+        safe_path(path)
+        if path.is_file():
+            ip = ipaddress.IPv4Address(path.read_text(encoding="ascii").strip())
+            if not any(ip in ipaddress.ip_network(net) for net in ("192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12")):
+                raise ValueError("LAN binding requires a private IPv4 host address")
+            hosts.append(str(ip))
+    print(f"S1DS 1.1.7 | IL2CPP | bind {', '.join(hosts)} | UDP {port}/{query}, TCP {status}", flush=True)
+    return [v for host in hosts for mapping in
+            (f"{port}:{port}/udp", f"{status}:{port}/tcp", f"{query}:{query}/udp")
+            for v in ("-p", f"{host}:{mapping}")]
+
+
 def run(port, status, query):
     if not all(1024 <= n <= 65535 for n in (port, status, query)) or port == query:
         raise ValueError("Invalid game, status or query ports")
@@ -150,12 +169,9 @@ def run(port, status, query):
             "--security-opt=no-new-privileges", "--cap-drop=ALL",
             "--memory=9g", "--cpus=4", "--group-add", str(GAME.stat().st_gid),
             "--stop-timeout=60", "-e", "S1DS_RUNTIME=il2cpp",
-            "-p", f"127.0.0.1:{port}:{port}/udp",
-            "-p", f"127.0.0.1:{status}:{port}/tcp",
-            "-p", f"127.0.0.1:{query}:{query}/udp",
+            "-e", "WINEDEBUG=-fixme", *bindings(key, port, status, query),
             "--mount", f"type=bind,src={GAME},dst=/home/steam/game",
             "--entrypoint", "/bin/bash", IMAGE, "-c", BOOT]
-    print(f"S1DS 1.1.7 | IL2CPP | loopback only | UDP {port}/{query}, TCP {status}",flush=True)
     os.execv(DOCKER, args)
 
 

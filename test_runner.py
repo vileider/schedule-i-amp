@@ -68,3 +68,22 @@ class TestTemplate(unittest.TestCase):
         self.assertEqual(manifest["repotype"], "AppTemplates")
         for name in re.findall(r"hyland[a-z]+\.json", (Path(__file__).resolve().parent / "hyland.kvp").read_text()):
             self.assertTrue(json.loads((Path(__file__).resolve().parent / name).read_bytes()))
+
+    def test_lan_opt_in(self):
+        key = "Example1"
+        folder = self.root/("hyland-test." + key)
+        folder.mkdir()
+        def bindings():
+            return app.bindings(key,38465,38465,27026,self.root)
+        self.assertEqual(len(bindings()), 6)
+        cfg = folder / "lan-ip"
+        for ip in ("0.0.0.0", "8.8.8.8", "::", "127.0.0.2"):
+            cfg.write_text(ip)
+            with self.assertRaises(ValueError):
+                bindings()
+        cfg.write_text("192.168.42.9")
+        args = bindings()
+        self.assertIn("192.168.42.9:38465:38465/udp", args)
+        self.assertIn("192.168.42.9:38465:38465/tcp", args)
+        self.assertIn("192.168.42.9:27026:27026/udp", args)
+        self.assertNotIn("0.0.0.0", " ".join(args))
