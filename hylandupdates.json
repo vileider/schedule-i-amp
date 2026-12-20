@@ -1,0 +1,20 @@
+[
+  {
+    "UpdateStageName": "Download the pinned private server launcher",
+    "UpdateSourcePlatform": "Linux",
+    "UpdateSource": "FetchURL",
+    "UpdateSourceData": "https://raw.githubusercontent.com/vileider/schedule-i-amp/acce8072174be6fed73c31c1cb576d35493614a2/runner.py",
+    "UpdateSourceTarget": "{{$FullBaseDir}}",
+    "UpdateSourceArgs": "runner.py",
+    "OverwriteExistingFiles": true,
+    "SkipOnFailure": false
+  },
+  {
+    "UpdateStageName": "Pull ifBars S1DS 1.1.7 Linux amd64",
+    "UpdateSourcePlatform": "Linux",
+    "UpdateSource": "Executable",
+    "UpdateSourceData": "/usr/bin/python3",
+    "UpdateSourceArgs": "-I -u \"{{$FullBaseDir}}runner.py\" update",
+    "SkipOnFailure": false
+  }
+]

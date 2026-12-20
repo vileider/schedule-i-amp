@@ -1,0 +1,12 @@
+[
+  {
+    "DisplayName": "Private import ID",
+    "Category": "Schedule I:gamepad",
+    "Subcategory": "Local import:folder:1",
+    "FieldName": "ImportID",
+    "InputType": "text",
+    "DefaultValue": "",
+    "Description": "Optional ID of the private staging folder on this host. Leave blank for manual game uploads.",
+    "IncludeInCommandLine": false
+  }
+]
