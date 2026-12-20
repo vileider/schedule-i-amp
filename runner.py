@@ -9,6 +9,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import signal
+import threading
 import tomllib
 
 # ifBars S1DS 1.1.7, Linux AMD64
@@ -149,6 +151,42 @@ def bindings(key, port, status, query, staging=Path("/var/tmp")):
             for v in ("-p", f"{host}:{mapping}")]
 
 
+def supervise(args):
+    """Keep ownership of the docker CLI and pass AMP stop requests to the game."""
+    stop = GAME / "UserData" / "amp-shutdown.request"
+    safe_path(stop)
+    stop.unlink(missing_ok=True)
+    child = subprocess.Popen(args, stdin=subprocess.PIPE)
+    requested = threading.Event()
+
+    def shutdown(*_):
+        if not requested.is_set():
+            requested.set()
+            print("AMP requested S1DS shutdown", flush=True)
+            with stop.open("x") as flag:
+                flag.write("shutdown")
+            try:
+                child.stdin.write(b"shutdown\r\n")
+                child.stdin.flush()
+            except BrokenPipeError:
+                pass
+
+    def forward():
+        for line in sys.stdin:
+            if line.strip().lower() in ("stop", "shutdown"):
+                shutdown()
+            else:
+                child.stdin.write(line.rstrip().encode("utf8") + b"\r\n")
+                child.stdin.flush()
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+    threading.Thread(target=forward, daemon=True).start()
+    code = child.wait()
+    stop.unlink(missing_ok=True)
+    raise SystemExit(code)
+
+
 def run(port, status, query):
     if not all(1024 <= n <= 65535 for n in (port, status, query)) or port == query:
         raise ValueError("Invalid game, status or query ports")
@@ -172,7 +210,7 @@ def run(port, status, query):
             "-e", "WINEDEBUG=-fixme", *bindings(key, port, status, query),
             "--mount", f"type=bind,src={GAME},dst=/home/steam/game",
             "--entrypoint", "/bin/bash", IMAGE, "-c", BOOT]
-    os.execv(DOCKER, args)
+    supervise(args)
 
 
 if __name__ == "__main__":

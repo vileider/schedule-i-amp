@@ -20,13 +20,13 @@ class TestTemplate(unittest.TestCase):
 
     def test_bootstrap(self):
         app.copy_files(self.root/"in",self.game)
-        with patch.dict(os.environ, S1_IMPORT=""), patch("os.execv") as launch:
+        with patch.dict(os.environ, S1_IMPORT=""), patch.object(app, "supervise") as launch:
             old = os.umask(0o007)
             try:
                 app.run(38465,38465,27026)
             finally:
                 os.umask(old)
-        args = launch.call_args.args[1]
+        args = launch.call_args.args[0]
         self.assertIn("127.0.0.1:38465:38465/udp",args)
         self.assertIn("127.0.0.1:38465:38465/tcp",args)
         cfg = self.game / "UserData/server_config.toml"
