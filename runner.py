@@ -286,11 +286,38 @@ def supervise(args):
     raise SystemExit(code)
 
 
+def container_name():
+    return "s1ds-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
+
+
+def recover_shutdown():
+    """AMP abort may kill docker run before the game quits. Only reap our stopped job."""
+    marker = GAME / "UserData" / "amp-shutdown.request"
+    safe_path(marker)
+    name = container_name()
+    ids = subprocess.check_output(
+        [DOCKER, "ps", "-aq", "--no-trunc", "--filter", f"name=^/{name}$"],
+        text=True).split()
+    if not ids:
+        return
+    if len(ids) != 1 or not marker.is_file() or marker.read_bytes() != b"shutdown":
+        raise ValueError("Instance already exists without an AMP shutdown request")
+    ident = ids[0]
+    info, = json.loads(subprocess.check_output([DOCKER, "container", "inspect", ident]))
+    if (info["Name"] != "/" + name or info["Config"]["Image"] != IMAGE or
+            not any(m["Type"] == "bind" and m["Source"] == str(GAME)
+                    and m["Destination"] == "/home/steam/game" for m in info["Mounts"])):
+        raise ValueError("Unexpected container ownership")
+    print("Completing interrupted shutdown for", name, flush=True)
+    subprocess.run([DOCKER, "stop", "--time", "15", ident], check=True, timeout=45)
+
+
 def run(port, status, query):
     if not all(1024 <= n <= 65535 for n in (port, status, query)) or port == query:
         raise ValueError("Invalid game, status or query ports")
     os.umask(0o007)
     safe_path(GAME)
+    recover_shutdown()
     key = os.environ.get("S1_IMPORT", "").strip()
     mounts = import_stage(key) if key else []
     verify_game(GAME)
@@ -301,7 +328,7 @@ def run(port, status, query):
             folder.chmod(0o2770)
     configure(port, query)
     args = [DOCKER, "run", "--rm", "--init", "-i", "--pull=missing",
-            "--name", "s1ds-" + hashlib.sha256(str(ROOT).encode()).hexdigest()[:12],
+            "--name", container_name(),
             "--security-opt=no-new-privileges", "--cap-drop=ALL",
             "--memory=9g", "--cpus=4", "--group-add", str(GAME.stat().st_gid),
             "--stop-timeout=60", "-e", "S1DS_RUNTIME=il2cpp",

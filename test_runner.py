@@ -18,7 +18,8 @@ class TestTemplate(unittest.TestCase):
             src.parent.mkdir(exist_ok=True, parents=True)
             src.write_bytes(b"test")
 
-    def test_bootstrap(self):
+    @patch.object(app, "recover_shutdown", return_value=None)
+    def test_bootstrap(self, _recover):
         app.copy_files(self.root/"in",self.game)
         with patch.dict(os.environ, S1_IMPORT=""), patch.object(app, "supervise") as launch:
             old = os.umask(0o007)
@@ -35,6 +36,27 @@ class TestTemplate(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.configure(38466,27026)
         self.assertEqual(old, cfg.read_text())
+
+    @patch("subprocess.run")
+    @patch("subprocess.check_output")
+    def test_restart_after_interrupted_shutdown(self, out, run):
+        import json
+        out.return_value = "existing"
+        with self.assertRaises(ValueError):
+            app.recover_shutdown()
+        user = self.game/"UserData"
+        user.mkdir(parents=True)
+        (user/"amp-shutdown.request").write_bytes(b"shutdown")
+        mount = dict(Type="bind", Source="other", Destination="/home/steam/game")
+        info = dict(Name="/"+app.container_name(), Config=dict(Image=app.IMAGE), Mounts=[mount])
+        out.side_effect = ["existing", json.dumps([info])]
+        with self.assertRaises(ValueError):
+            app.recover_shutdown()
+        run.assert_not_called()
+        mount["Source"] = str(self.game)
+        out.side_effect = ["existing", json.dumps([info])]
+        app.recover_shutdown()
+        run.assert_called_once_with([app.DOCKER,"stop","--time","15","existing"],check=True,timeout=45)
 
     def test_missing_install(self):
         with self.assertRaises(ValueError):
