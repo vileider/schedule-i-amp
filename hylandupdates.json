@@ -3,7 +3,7 @@
     "UpdateStageName": "Download the pinned private server launcher",
     "UpdateSourcePlatform": "Linux",
     "UpdateSource": "FetchURL",
-    "UpdateSourceData": "https://raw.githubusercontent.com/vileider/schedule-i-amp/e997f7c3e3e1f53b784e1acf7ea3d7caff635bb3/runner.py",
+    "UpdateSourceData": "https://raw.githubusercontent.com/vileider/schedule-i-amp/9d78525ddf5ec6b5ad59712a27368d721ebc628b/runner.py",
     "UpdateSourceTarget": "{{$FullBaseDir}}",
     "UpdateSourceArgs": "runner.py",
     "OverwriteExistingFiles": true,

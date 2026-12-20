@@ -1,5 +1,5 @@
 Meta.DisplayName=Schedule I (S1DS Private)
-Meta.Description=Private IL2CPP test instance. Run AMP directly on Linux with Docker. Supply your own game files before first start. Localhost only.
+Meta.Description=Private IL2CPP test instance. Run AMP directly on Linux with Docker. Supply your own game files before first start. Loopback by default.
 Meta.OS=Linux
 Meta.Arch=x86_64
 Meta.Author=vileider
@@ -13,7 +13,7 @@ Meta.DockerRequired=False
 Meta.ContainerPolicy=Supported
 Meta.ContainerPolicyReason=Disable AMP container mode. The launcher uses the host Docker CLI to start S1DS.
 Meta.NoCommercialUsage=True
-Meta.ConfigVersion=3
+Meta.ConfigVersion=4
 Meta.AppConfigId=e6803f7e-1af4-4f93-882b-1294e0846d10
 Meta.OriginalSource=vileider-schedule-i-amp-main
 App.DisplayName=Schedule I
